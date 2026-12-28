@@ -976,7 +976,8 @@ img.falhou {
   font-size: 15px;
   color: var(--tinta-2);
 }
-.caverna-svg {
+.caverna-img {
+  display: block;
   width: 100%;
   max-width: 640px;
   height: auto;

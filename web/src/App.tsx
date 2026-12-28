@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, ReactNode, RefObject } from "react";
+import cavernaBiblioteca from "./assets/caverna-biblioteca.jpg";
 
 type Card = { titulo: string; link: string; leitor: string; capa: string; descricao: string; meta: string };
 type BuscaResp = { cards: Card[]; consulta: string; aviso: string };
@@ -1681,38 +1682,13 @@ function VistaIA({
 }
 function IlustracaoCaverna() {
   return (
-    <svg className="caverna-svg" viewBox="0 0 560 220" role="img" aria-label="Ilustração de uma caverna com estante de gibis e morcegos" preserveAspectRatio="xMidYMid meet">
-      <defs>
-        <pattern id="ret" width="6" height="6" patternUnits="userSpaceOnUse">
-          <circle cx="1.5" cy="1.5" r="1" fill="currentColor" opacity="0.28" />
-        </pattern>
-      </defs>
-      <rect x="1" y="1" width="558" height="218" fill="var(--rebaixo)" stroke="var(--linha)" strokeWidth="2" />
-      <g className="caverna-svg__tinta" fill="var(--tinta)">
-        <path d="M0 220V118c34-44 70-64 112-58 18-34 52-52 92-46 26-30 70-34 104-8 38-8 72 4 96 28 34-2 64 16 84 44 26 0 50 14 72 40v102z" />
-        <path className="caverna-svg__papel" d="M64 220v-72c0-6 5-10 11-10h28c6 0 11 4 11 10v72H92v-58h-6v58zm52 0v-58h-6v58zm92 0v-86c0-8 7-14 15-14h12v100h-8v-70h-6v70zm126 0v-66h44v66h-10v-48h-8v48h-8v-48h-8v48zm96 0v-90c0-8 6-14 14-14h30v104h-8v-76h-6v76h-8v-76h-6v76z" fill="var(--superficie)" />
-      </g>
-      <path d="M0 220V118c34-44 70-64 112-58 18-34 52-52 92-46 26-30 70-34 104-8 38-8 72 4 96 28 34-2 64 16 84 44 26 0 50 14 72 40v102z" fill="url(#ret)" />
-      <g className="caverna-svg__morcego" fill="var(--tinta)">
-        <path d="M382 52c8-8 14-4 20-12 4 10 8 12 18 10-6 6-8 12-6 18-6-4-12-2-16 4-2-6-8-8-14-6 4-4 4-10-2-14z" />
-        <path d="M440 84c5-5 9-2 12-7 3 6 5 7 11 6-4 4-5 7-4 11-4-2-7-1-10 3-1-4-5-5-9-4 3-2 3-6 0-9z" />
-      </g>
-      <circle cx="118" cy="44" r="22" fill="var(--acao)" />
-      <path d="M118 28a16 16 0 1 0 14 24 19 19 0 0 1-14-24z" fill="var(--rebaixo)" />
-      <g fill="var(--marca)">
-        <rect x="36" y="26" width="6" height="6" />
-        <rect x="212" y="22" width="6" height="6" />
-        <rect x="320" y="40" width="6" height="6" />
-        <rect x="496" y="26" width="6" height="6" />
-      </g>
-      <g stroke="var(--tinta)" strokeWidth="2" fill="var(--acao)">
-        <rect x="160" y="158" width="12" height="42" />
-        <rect x="174" y="150" width="10" height="50" fill="var(--marca)" />
-        <rect x="186" y="160" width="12" height="40" fill="var(--superficie)" />
-        <rect x="200" y="152" width="9" height="48" fill="var(--tinta)" />
-        <rect x="211" y="158" width="12" height="42" fill="var(--superficie)" />
-      </g>
-    </svg>
+    <img
+      className="caverna-img"
+      src={cavernaBiblioteca}
+      alt="Ilustração de uma caverna transformada em biblioteca, com estantes de gibis, mesa, luminária e poltrona"
+      width={1344}
+      height={756}
+    />
   );
 }
 function acharIrmao(item: ItemBiblioteca, itens: ItemBiblioteca[]): { ptbr?: ItemBiblioteca; original?: ItemBiblioteca } {
