@@ -12,3 +12,4 @@ skills/
 # sistema / editores
 .DS_Store
 Thumbs.db
+*.exe~
