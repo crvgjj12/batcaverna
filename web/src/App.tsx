@@ -97,6 +97,10 @@ type ProvedorIA = {
   disponivel?: boolean;
   removerChave?: boolean;
   login?: LoginInfo;
+  protocolo?: string;
+  baseUrl?: string;
+  modelos?: string[];
+  chaveLocal?: string;
 };
 type IAView = { padrao: string; provedores: ProvedorIA[] };
 const STATUS_TXT: Record<string, string> = {
@@ -112,7 +116,16 @@ const TIPO_TXT: Record<string, string> = {
   claude: "Claude Code (login Pro/Max)",
   codex: "OpenAI Codex CLI",
   personalizado: "CLI personalizado",
+  api: "API compatível (HTTP)",
 };
+// Mesmos protocolos e nomes da "Custom model API" do DeepSeek Harness.
+const PROTOCOLOS_API = [
+  { valor: "openai-completions", nome: "OpenAI Chat Completions", exemplo: "https://gateway.example/v1" },
+  { valor: "openai-responses", nome: "OpenAI Responses", exemplo: "https://gateway.example/v1" },
+  { valor: "anthropic-messages", nome: "Anthropic Messages", exemplo: "https://gateway.example" },
+  { valor: "google-generative-ai", nome: "Gemini API", exemplo: "https://gateway.example/v1beta" },
+];
+const idAPIValido = (s: string) => /^[a-z][a-z0-9-]*$/.test(s);
 const EXEMPLOS = ["Operation: S.I.N. (2015)", "Iron Man #21 (2007)", "Captain America: Man Out of Time #2"];
 const GB_QUALIDADE: Record<Qualidade, number> = { alta: 1, media: 0.5, baixa: 0.1 };
 const LS = {
@@ -843,9 +856,14 @@ function assinaturaIA(padrao: string, provedores: ProvedorIA[]): string {
       chaveEnv: p.chaveEnv || "",
       chave: p.chave || "",
       removerChave: !!p.removerChave,
+      protocolo: p.protocolo || "",
+      baseUrl: p.baseUrl || "",
+      modelos: p.modelos || [],
     })),
   });
 }
+const chaveDoProvedor = (p: ProvedorIA) => p.chaveLocal || p.id;
+const comChaveLocal = (p: ProvedorIA, i: number): ProvedorIA => ({ ...p, chaveLocal: `${p.id || "p"}#${i}` });
 function VistaIA({
   ia,
   erroConexao,
@@ -859,7 +877,8 @@ function VistaIA({
   aoRecarregar: () => void;
   aoMudarSujo: (sujo: boolean) => void;
 }) {
-  const [provedores, setProvedores] = useState<ProvedorIA[]>(() => (ia?.provedores ?? []).map((p) => ({ ...p, chave: "", removerChave: false })));
+  const [provedores, setProvedores] = useState<ProvedorIA[]>(() => (ia?.provedores ?? []).map((p, i) => ({ ...comChaveLocal(p, i), chave: "", removerChave: false })));
+  const [buscaModelos, setBuscaModelos] = useState<Record<string, { carregando?: boolean; opcoes?: string[]; erro?: string }>>({});
   const [padrao, setPadrao] = useState(ia?.padrao ?? "");
   const [salvando, setSalvando] = useState(false);
   const [status, setStatus] = useState<{ tipo: "ok" | "erro"; texto: string } | null>(null);
@@ -869,7 +888,7 @@ function VistaIA({
   const [entrando, setEntrando] = useState<string | null>(null);
   useEffect(() => {
     if (!ia) return;
-    setProvedores(ia.provedores.map((p) => ({ ...p, chave: "", removerChave: false })));
+    setProvedores(ia.provedores.map((p, i) => ({ ...comChaveLocal(p, i), chave: "", removerChave: false })));
     setPadrao(ia.padrao);
     setLogins(Object.fromEntries(ia.provedores.map((p) => [p.id, p.login ?? { conectado: false, texto: "" }])));
   }, [ia]);
@@ -943,30 +962,121 @@ function VistaIA({
     window.addEventListener("beforeunload", h);
     return () => window.removeEventListener("beforeunload", h);
   }, [sujo]);
-  function alterar(id: string, campo: keyof ProvedorIA, valor: string | boolean) {
-    setProvedores((ps) => ps.map((p) => (p.id === id ? ({ ...p, [campo]: valor } as ProvedorIA) : p)));
+  function alterar(chave: string, campo: keyof ProvedorIA, valor: string | boolean) {
+    const atual = provedores.find((p) => chaveDoProvedor(p) === chave);
+    if (atual && campo === "id" && padrao === atual.id) setPadrao(String(valor));
+    setProvedores((ps) =>
+      ps.map((p) => {
+        if (chaveDoProvedor(p) !== chave) return p;
+        const novo = { ...p, [campo]: valor } as ProvedorIA;
+        if (campo === "tipo" && valor === "api") {
+          novo.protocolo = novo.protocolo || PROTOCOLOS_API[0].valor;
+          novo.baseUrl = novo.baseUrl || "";
+          novo.modelos = novo.modelos ?? [];
+        } else if (campo === "tipo" && p.tipo === "api") {
+          novo.protocolo = "";
+          novo.baseUrl = "";
+          novo.modelos = [];
+        }
+        return novo;
+      }),
+    );
     setStatus(null);
   }
-  function remover(id: string) {
+  function remover(chave: string) {
     setProvedores((ps) => {
       if (ps.length <= 1) return ps;
-      const restantes = ps.filter((p) => p.id !== id);
-      if (padrao === id) setPadrao(restantes[0]?.id || "");
+      const restantes = ps.filter((p) => chaveDoProvedor(p) !== chave);
+      const removido = ps.find((p) => chaveDoProvedor(p) === chave);
+      if (removido && padrao === removido.id) setPadrao(restantes[0]?.id || "");
       return restantes;
     });
     setStatus(null);
   }
-  function adicionar() {
+  function adicionar(tipo: "personalizado" | "api") {
     if (provedores.length >= 12) {
       setStatus({ tipo: "erro", texto: "Máximo de 12 provedores." });
       return;
     }
-    const id = "custom-" + Date.now().toString(36);
+    const id = (tipo === "api" ? "api-" : "custom-") + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    const chaveLocal = `${id}#novo`;
     setProvedores((ps) => [
       ...ps,
-      { id, nome: "Novo CLI", tipo: "personalizado", comando: "", argumentos: "", modelo: "", chaveEnv: "", chave: "", chaveDefinida: false, disponivel: false },
+      tipo === "api"
+        ? {
+            id,
+            chaveLocal,
+            nome: "Nova API",
+            tipo: "api",
+            protocolo: PROTOCOLOS_API[0].valor,
+            baseUrl: "",
+            modelos: [],
+            modelo: "",
+            chave: "",
+            chaveDefinida: false,
+            disponivel: false,
+          }
+        : { id, chaveLocal, nome: "Novo CLI", tipo: "personalizado", comando: "", argumentos: "", modelo: "", chaveEnv: "", chave: "", chaveDefinida: false, disponivel: false },
     ]);
     setStatus(null);
+  }
+  function alterarModelo(chave: string, indice: number, valor: string) {
+    setProvedores((ps) =>
+      ps.map((p) => {
+        if (chaveDoProvedor(p) !== chave) return p;
+        const modelos = [...(p.modelos ?? [])];
+        const antigo = modelos[indice] ?? "";
+        modelos[indice] = valor;
+        const modelo = !p.modelo || p.modelo === antigo ? valor : p.modelo;
+        return { ...p, modelos, modelo };
+      }),
+    );
+    setStatus(null);
+  }
+  function removerModelo(chave: string, indice: number) {
+    setProvedores((ps) =>
+      ps.map((p) => {
+        if (chaveDoProvedor(p) !== chave) return p;
+        const modelos = [...(p.modelos ?? [])];
+        const removido = modelos.splice(indice, 1)[0];
+        let modelo = p.modelo || "";
+        if (modelo === removido) modelo = modelos.find((m) => m.trim() !== "") || "";
+        return { ...p, modelos, modelo };
+      }),
+    );
+    setStatus(null);
+  }
+  function alternarModelo(chave: string, nome: string, marcado: boolean) {
+    setProvedores((ps) =>
+      ps.map((p) => {
+        if (chaveDoProvedor(p) !== chave) return p;
+        const atuais = p.modelos ?? [];
+        const modelos = marcado ? (atuais.includes(nome) ? atuais : [...atuais, nome]) : atuais.filter((m) => m !== nome);
+        let modelo = p.modelo || "";
+        if (marcado && !modelo) modelo = nome;
+        if (!marcado && modelo === nome) modelo = modelos.find((m) => m.trim() !== "") || "";
+        return { ...p, modelos, modelo };
+      }),
+    );
+    setStatus(null);
+  }
+  async function buscarModelos(p: ProvedorIA) {
+    const chave = chaveDoProvedor(p);
+    if (!p.protocolo || !p.baseUrl) {
+      setBuscaModelos((m) => ({ ...m, [chave]: { erro: "Informe o protocolo e a Base URL antes de buscar." } }));
+      return;
+    }
+    setBuscaModelos((m) => ({ ...m, [chave]: { carregando: true } }));
+    try {
+      const resp = await getJSON<{ modelos: string[] }>("/api/ia/modelos", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: p.id, protocolo: p.protocolo, baseUrl: p.baseUrl, chave: p.chave || "", removerChave: !!p.removerChave }),
+      });
+      setBuscaModelos((m) => ({ ...m, [chave]: { opcoes: resp.modelos } }));
+    } catch (err) {
+      setBuscaModelos((m) => ({ ...m, [chave]: { erro: (err as Error).message } }));
+    }
   }
   async function salvar() {
     if (salvando || !ia) return;
@@ -988,6 +1098,9 @@ function VistaIA({
             chaveEnv: p.chaveEnv || "",
             chave: p.chave || "",
             removerChave: !!p.removerChave,
+            protocolo: p.protocolo || "",
+            baseUrl: p.baseUrl || "",
+            modelos: (p.modelos || []).map((m) => m.trim()).filter(Boolean),
           })),
         }),
       });
@@ -1009,10 +1122,11 @@ function VistaIA({
             Inteligência artificial
           </h1>
           <p className="ia__intro">
-            Escolha qual CLI de agente traduz as HQs para português-BR seguindo a skill <code>hq-traducao-ptbr</code>. A tradução roda em segundo
-            plano e salva uma cópia <code>[PT-BR]</code> ao lado do PDF original. O login é o mesmo dos CLIs oficiais — assinaturas Claude Pro/Max,
-            ChatGPT Plus/Pro e Google AI Pro entram pelo botão de cada provedor; os tokens ficam no seu computador e nunca aparecem aqui. Chave de
-            API é opcional e tem cobrança por uso.
+            Escolha qual CLI de agente ou API compatível traduz as HQs para português-BR seguindo a skill <code>hq-traducao-ptbr</code>. A tradução
+            roda em segundo plano e salva uma cópia <code>[PT-BR]</code> ao lado do PDF original. O login dos CLIs oficiais usa as assinaturas Claude
+            Pro/Max, ChatGPT Plus/Pro e Google AI Pro pelo botão de cada provedor; os tokens ficam no seu computador e nunca aparecem aqui. Chaves de
+            API têm cobrança por uso. Para gateways compatíveis com OpenAI, Anthropic ou Gemini, adicione uma API compatível com protocolo, Base URL e
+            modelos.
           </p>
         </div>
         <div className="ia__topo-acoes">
@@ -1044,122 +1158,291 @@ function VistaIA({
         <>
           <ul className="provedores">
             {provedores.map((p) => {
+              const chave = chaveDoProvedor(p);
+              const ehAPI = p.tipo === "api";
               const personalizado = p.tipo === "personalizado";
               const login = logins[p.id] ?? { conectado: false, texto: "" };
               const podeEntrar = !personalizado && !!p.disponivel;
               const rotuloLogin = p.tipo === "claude" ? "Entrar com Claude" : p.tipo === "codex" ? "Entrar com OpenAI" : "Entrar com Google";
+              const busca = buscaModelos[chave] ?? {};
+              const protocolo = PROTOCOLOS_API.find((x) => x.valor === p.protocolo) ?? PROTOCOLOS_API[0];
+              const modelos = p.modelos ?? [];
+              const modeloPadrao = p.modelo || modelos.find((m) => m.trim() !== "") || "";
               return (
-                <li key={p.id} className="provedor">
+                <li key={chave} className="provedor">
                   <div className="provedor__topo">
-                    <h2>{p.nome || "Novo CLI"}</h2>
-                    <span className={`tag ${p.disponivel ? "tag--ok" : "tag--erro"}`}>{p.disponivel ? "instalado" : "não encontrado"}</span>
+                    <h2>{p.nome || p.id || (ehAPI ? "Nova API" : "Novo CLI")}</h2>
+                    <span className={`tag ${p.disponivel ? "tag--ok" : "tag--erro"}`}>
+                      {ehAPI ? (p.disponivel ? "pronta" : "incompleta") : p.disponivel ? "instalado" : "não encontrado"}
+                    </span>
                     <label className="provedor__padrao">
                       <input type="radio" name="padrao-ia" checked={padrao === p.id} onChange={() => setPadrao(p.id)} />
                       <span>padrão</span>
                     </label>
                     {provedores.length > 1 && (
-                      <button type="button" className="icone-btn icone-btn--mini" onClick={() => remover(p.id)} aria-label={`Remover provedor ${p.nome || "sem nome"}`} title="Remover provedor">
+                      <button type="button" className="icone-btn icone-btn--mini" onClick={() => remover(chave)} aria-label={`Remover provedor ${p.nome || p.id || "sem nome"}`} title="Remover provedor">
                         <Icone nome="lixeira" tam={16} />
                       </button>
                     )}
                   </div>
-                  <div className="provedor__login">
-                    <span className={`tag ${login.conectado ? "tag--ok" : "tag--neutra"}`}>{login.conectado ? "conectado" : "sem login"}</span>
-                    <span className="provedor__login-texto">{login.texto}</span>
-                    {podeEntrar && !login.conectado && (
-                      <button type="button" className="btn btn--sec btn--mini" onClick={() => entrar(p)} disabled={entrando === p.id}>
-                        {entrando === p.id ? "Aguardando login..." : rotuloLogin}
-                      </button>
-                    )}
-                    {podeEntrar && (
-                      <button type="button" className="btn-link" onClick={verificarLogin}>
-                        Verificar login
-                      </button>
-                    )}
-                  </div>
-                  <div className="provedor__campos">
-                    <label className="campo">
-                      <span>Nome</span>
-                      <input type="text" value={p.nome || ""} onChange={(e) => alterar(p.id, "nome", e.target.value)} placeholder="ex.: Meu CLI" />
-                    </label>
-                    <label className="campo">
-                      <span>Tipo</span>
-                      <select value={p.tipo} onChange={(e) => alterar(p.id, "tipo", e.target.value)}>
-                        {Object.entries(TIPO_TXT).map(([valor, texto]) => (
-                          <option key={valor} value={valor}>
-                            {texto}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className="campo">
-                      <span>Modelo (opcional)</span>
-                      <input type="text" value={p.modelo || ""} onChange={(e) => alterar(p.id, "modelo", e.target.value)} placeholder="padrão do CLI" />
-                    </label>
-                    {personalizado && (
-                      <>
-                        <label className="campo campo--largo">
-                          <span>Comando</span>
-                          <input type="text" value={p.comando || ""} onChange={(e) => alterar(p.id, "comando", e.target.value)} placeholder="ex.: t3-cli ou C:\caminho\do\cli.exe" />
-                        </label>
-                        <label className="campo campo--largo">
-                          <span>Argumentos</span>
+                  {!ehAPI && (
+                    <div className="provedor__login">
+                      <span className={`tag ${login.conectado ? "tag--ok" : "tag--neutra"}`}>{login.conectado ? "conectado" : "sem login"}</span>
+                      <span className="provedor__login-texto">{login.texto}</span>
+                      {podeEntrar && !login.conectado && (
+                        <button type="button" className="btn btn--sec btn--mini" onClick={() => entrar(p)} disabled={entrando === p.id}>
+                          {entrando === p.id ? "Aguardando login..." : rotuloLogin}
+                        </button>
+                      )}
+                      {podeEntrar && (
+                        <button type="button" className="btn-link" onClick={verificarLogin}>
+                          Verificar login
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  {ehAPI ? (
+                    <>
+                      <div className="provedor__campos">
+                        <label className="campo">
+                          <span>Provider ID</span>
                           <input
                             type="text"
-                            value={p.argumentos || ""}
-                            onChange={(e) => alterar(p.id, "argumentos", e.target.value)}
-                            placeholder="ex.: run --dir {trabalho} --model {modelo} --prompt {prompt}"
+                            value={p.id}
+                            onChange={(e) => alterar(chave, "id", e.target.value.toLowerCase())}
+                            placeholder="ex.: acme-gateway"
+                            aria-invalid={!idAPIValido(p.id)}
+                            autoComplete="off"
+                            spellCheck={false}
                           />
-                          <small>
-                            Variáveis: <code>{"{prompt}"}</code> <code>{"{trabalho}"}</code> <code>{"{skill}"}</code> <code>{"{hqs}"}</code>{" "}
-                            <code>{"{modelo}"}</code> — se não usar <code>{"{prompt}"}</code>, o prompt vai no fim.
-                          </small>
+                          <small>Identificador em minúsculas, começando por letra (letras, números e hífen).</small>
                         </label>
-                      </>
-                    )}
-                    <label className="campo">
-                      <span>Chave de API (opcional)</span>
-                      <input
-                        type="password"
-                        value={p.chave || ""}
-                        onChange={(e) => setProvedores((ps) => ps.map((x) => (x.id === p.id ? { ...x, chave: e.target.value, removerChave: false } : x)))}
-                        placeholder={p.chaveDefinida ? "•••••• salva — digite para trocar" : "vazia = usa o login do CLI ou a variável do ambiente"}
-                        autoComplete="new-password"
-                      />
-                    </label>
-                    <label className="campo">
-                      <span>Variável da chave (opcional)</span>
-                      <input type="text" value={p.chaveEnv || ""} onChange={(e) => alterar(p.id, "chaveEnv", e.target.value)} placeholder="ex.: OPENAI_API_KEY" />
-                    </label>
-                    {p.chaveDefinida && (
-                      <p className="provedor__chave-salva">
-                        <span>Chave salva neste computador.</span>
-                        <button
-                          type="button"
-                          className="btn-link"
-                          onClick={() =>
-                            setProvedores((ps) => ps.map((x) => (x.id === p.id ? { ...x, chaveDefinida: false, chave: "", removerChave: true } : x)))
-                          }
-                        >
-                          Remover chave
-                        </button>
+                        <label className="campo">
+                          <span>Nome de exibição</span>
+                          <input type="text" value={p.nome || ""} onChange={(e) => alterar(chave, "nome", e.target.value)} placeholder="ex.: Meu gateway" />
+                        </label>
+                        <label className="campo">
+                          <span>Protocolo da API</span>
+                          <select value={protocolo.valor} onChange={(e) => alterar(chave, "protocolo", e.target.value)}>
+                            {PROTOCOLOS_API.map((x) => (
+                              <option key={x.valor} value={x.valor}>
+                                {x.nome}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="campo">
+                          <span>Base URL</span>
+                          <input
+                            type="text"
+                            value={p.baseUrl || ""}
+                            onChange={(e) => alterar(chave, "baseUrl", e.target.value)}
+                            placeholder={protocolo.exemplo}
+                            inputMode="url"
+                            autoComplete="off"
+                            spellCheck={false}
+                          />
+                        </label>
+                        <label className="campo campo--largo">
+                          <span>Chave de API{protocolo.valor === "google-generative-ai" ? " (obrigatória)" : " (opcional)"}</span>
+                          <input
+                            type="password"
+                            value={p.chave || ""}
+                            onChange={(e) => setProvedores((ps) => ps.map((x) => (chaveDoProvedor(x) === chave ? { ...x, chave: e.target.value, removerChave: false } : x)))}
+                            placeholder={
+                              p.chaveDefinida
+                                ? "•••••• salva — digite para trocar"
+                                : protocolo.valor === "google-generative-ai"
+                                  ? "obrigatória para o Gemini API"
+                                  : "opcional — some gateways aceitam sem chave"
+                            }
+                            autoComplete="new-password"
+                          />
+                        </label>
+                        {p.chaveDefinida && (
+                          <p className="provedor__chave-salva">
+                            <span>Chave salva neste computador.</span>
+                            <button
+                              type="button"
+                              className="btn-link"
+                              onClick={() =>
+                                setProvedores((ps) => ps.map((x) => (chaveDoProvedor(x) === chave ? { ...x, chaveDefinida: false, chave: "", removerChave: true } : x)))
+                              }
+                            >
+                              Remover chave
+                            </button>
+                          </p>
+                        )}
+                        <div className="campo campo--largo api-modelos">
+                          <div className="api-modelos__cabeca">
+                            <span className="api-modelos__titulo">Modelos</span>
+                            <button type="button" className="btn btn--sec btn--mini" onClick={() => buscarModelos(p)} disabled={!!busca.carregando}>
+                              {busca.carregando ? "Buscando..." : "Buscar modelos disponíveis"}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn--sec btn--mini"
+                              onClick={() => {
+                                setProvedores((ps) => ps.map((x) => (chaveDoProvedor(x) === chave ? { ...x, modelos: [...(x.modelos ?? []), ""] } : x)));
+                                setStatus(null);
+                              }}
+                            >
+                              <Icone nome="mais" tam={14} />
+                              Adicionar modelo
+                            </button>
+                          </div>
+                          {busca.erro && (
+                            <p className="api-modelos__erro" role="alert">
+                              {busca.erro} Você ainda pode adicionar modelos manualmente.
+                            </p>
+                          )}
+                          {busca.opcoes && busca.opcoes.length > 0 && (
+                            <div className="api-modelos__opcoes" role="group" aria-label="Modelos encontrados na API">
+                              <p className="api-modelos__sub">Encontrados na API — marque os que quer usar:</p>
+                              {busca.opcoes.map((m) => (
+                                <label key={m} className="api-modelos__opcao">
+                                  <input type="checkbox" checked={modelos.includes(m)} onChange={(e) => alternarModelo(chave, m, e.target.checked)} />
+                                  <code>{m}</code>
+                                </label>
+                              ))}
+                            </div>
+                          )}
+                          {modelos.length === 0 ? (
+                            <p className="api-modelos__vazio">Nenhum modelo ainda. Busque na API ou adicione o id manualmente.</p>
+                          ) : (
+                            <ul className="api-modelos__lista">
+                              {modelos.map((m, i) => (
+                                <li key={i} className="api-modelos__item">
+                                  <input
+                                    type="radio"
+                                    name={`modelo-${chave}`}
+                                    checked={!!m && modeloPadrao === m}
+                                    onChange={() => alterar(chave, "modelo", m)}
+                                    disabled={!m}
+                                    aria-label={`Usar ${m || "este modelo"} como modelo padrão`}
+                                    title="Usar este modelo na tradução"
+                                  />
+                                  <input
+                                    type="text"
+                                    value={m}
+                                    onChange={(e) => alterarModelo(chave, i, e.target.value)}
+                                    placeholder="id do modelo, ex.: deepseek-chat"
+                                    aria-label={`Modelo ${i + 1}`}
+                                    autoComplete="off"
+                                    spellCheck={false}
+                                  />
+                                  <button
+                                    type="button"
+                                    className="icone-btn icone-btn--mini"
+                                    onClick={() => removerModelo(chave, i)}
+                                    aria-label={`Remover modelo ${m || i + 1}`}
+                                    title="Remover modelo"
+                                  >
+                                    <Icone nome="lixeira" tam={14} />
+                                  </button>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                          <small>O modelo marcado com a bolinha é o usado na tradução.</small>
+                        </div>
+                      </div>
+                      <p className="provedor__dica">
+                        A tradução usa a API diretamente: a skill <code>hq-traducao-ptbr</code> extrai as páginas, o modelo (precisa aceitar imagens) devolve a
+                        tradução e as coordenadas dos balões de cada página, e o PDF PT-BR é renderizado no fim. A precisão das coordenadas varia por modelo.
                       </p>
-                    )}
-                  </div>
-                  <p className="provedor__dica">
-                    {p.tipo === "agy" && "Usa o login do Google AI Pro pelo CLI agy (detectado no PATH ou em %LOCALAPPDATA%\\agy\\bin)."}
-                    {p.tipo === "claude" && "Usa o login do Claude Code (assinatura Pro/Max) ou a chave da variável ANTHROPIC_API_KEY do ambiente."}
-                    {p.tipo === "codex" && "Usa o login do Codex CLI ou a chave OPENAI_API_KEY. Executa com permissões liberadas para escrever o PDF na pasta de HQs."}
-                    {personalizado && "Qualquer CLI de agente que aceite um prompt e trabalhe na pasta indicada. Comando e argumentos são validados ao salvar."}
-                  </p>
+                    </>
+                  ) : (
+                    <>
+                      <div className="provedor__campos">
+                        <label className="campo">
+                          <span>Nome</span>
+                          <input type="text" value={p.nome || ""} onChange={(e) => alterar(chave, "nome", e.target.value)} placeholder="ex.: Meu CLI" />
+                        </label>
+                        <label className="campo">
+                          <span>Tipo</span>
+                          <select value={p.tipo} onChange={(e) => alterar(chave, "tipo", e.target.value)}>
+                            {Object.entries(TIPO_TXT).map(([valor, texto]) => (
+                              <option key={valor} value={valor}>
+                                {texto}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="campo">
+                          <span>Modelo (opcional)</span>
+                          <input type="text" value={p.modelo || ""} onChange={(e) => alterar(chave, "modelo", e.target.value)} placeholder="padrão do CLI" />
+                        </label>
+                        {personalizado && (
+                          <>
+                            <label className="campo campo--largo">
+                              <span>Comando</span>
+                              <input type="text" value={p.comando || ""} onChange={(e) => alterar(chave, "comando", e.target.value)} placeholder="ex.: t3-cli ou C:\caminho\do\cli.exe" />
+                            </label>
+                            <label className="campo campo--largo">
+                              <span>Argumentos</span>
+                              <input
+                                type="text"
+                                value={p.argumentos || ""}
+                                onChange={(e) => alterar(chave, "argumentos", e.target.value)}
+                                placeholder="ex.: run --dir {trabalho} --model {modelo} --prompt {prompt}"
+                              />
+                              <small>
+                                Variáveis: <code>{"{prompt}"}</code> <code>{"{trabalho}"}</code> <code>{"{skill}"}</code> <code>{"{hqs}"}</code>{" "}
+                                <code>{"{modelo}"}</code> — se não usar <code>{"{prompt}"}</code>, o prompt vai no fim.
+                              </small>
+                            </label>
+                          </>
+                        )}
+                        <label className="campo">
+                          <span>Chave de API (opcional)</span>
+                          <input
+                            type="password"
+                            value={p.chave || ""}
+                            onChange={(e) => setProvedores((ps) => ps.map((x) => (chaveDoProvedor(x) === chave ? { ...x, chave: e.target.value, removerChave: false } : x)))}
+                            placeholder={p.chaveDefinida ? "•••••• salva — digite para trocar" : "vazia = usa o login do CLI ou a variável do ambiente"}
+                            autoComplete="new-password"
+                          />
+                        </label>
+                        <label className="campo">
+                          <span>Variável da chave (opcional)</span>
+                          <input type="text" value={p.chaveEnv || ""} onChange={(e) => alterar(chave, "chaveEnv", e.target.value)} placeholder="ex.: OPENAI_API_KEY" />
+                        </label>
+                        {p.chaveDefinida && (
+                          <p className="provedor__chave-salva">
+                            <span>Chave salva neste computador.</span>
+                            <button
+                              type="button"
+                              className="btn-link"
+                              onClick={() =>
+                                setProvedores((ps) => ps.map((x) => (chaveDoProvedor(x) === chave ? { ...x, chaveDefinida: false, chave: "", removerChave: true } : x)))
+                              }
+                            >
+                              Remover chave
+                            </button>
+                          </p>
+                        )}
+                      </div>
+                      <p className="provedor__dica">
+                        {p.tipo === "agy" && "Usa o login do Google AI Pro pelo CLI agy (detectado no PATH ou em %LOCALAPPDATA%\\agy\\bin)."}
+                        {p.tipo === "claude" && "Usa o login do Claude Code (assinatura Pro/Max) ou a chave da variável ANTHROPIC_API_KEY do ambiente."}
+                        {p.tipo === "codex" && "Usa o login do Codex CLI ou a chave OPENAI_API_KEY. Executa com permissões liberadas para escrever o PDF na pasta de HQs."}
+                        {personalizado && "Qualquer CLI de agente que aceite um prompt e trabalhe na pasta indicada. Comando e argumentos são validados ao salvar."}
+                      </p>
+                    </>
+                  )}
                 </li>
               );
             })}
           </ul>
           <div className="ia__rodape">
-            <button type="button" className="btn btn--sec" onClick={adicionar}>
+            <button type="button" className="btn btn--sec" onClick={() => adicionar("personalizado")}>
               <Icone nome="mais" tam={16} />
               Adicionar CLI personalizado
+            </button>
+            <button type="button" className="btn btn--sec" onClick={() => adicionar("api")}>
+              <Icone nome="mais" tam={16} />
+              Adicionar API compatível
             </button>
             <p>As chaves ficam salvas apenas neste computador, no arquivo de configuração local do aplicativo.</p>
           </div>

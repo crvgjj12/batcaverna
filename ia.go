@@ -16,14 +16,17 @@ import (
 // hq-traducao-ptbr. A tradução precisa de ferramentas (ler/editar arquivos e
 // rodar Python), então APIs de chat cruas não servem: usamos CLIs de agente.
 type ProvedorIA struct {
-	ID         string `json:"id"`
-	Nome       string `json:"nome"`
-	Tipo       string `json:"tipo"` // agy | claude | codex | personalizado
-	Modelo     string `json:"modelo,omitempty"`
-	Comando    string `json:"comando,omitempty"`
-	Argumentos string `json:"argumentos,omitempty"` // só personalizado
-	ChaveEnv   string `json:"chaveEnv,omitempty"`
-	Chave      string `json:"chave,omitempty"`
+	ID         string   `json:"id"`
+	Nome       string   `json:"nome"`
+	Tipo       string   `json:"tipo"` // agy | claude | codex | personalizado | api
+	Modelo     string   `json:"modelo,omitempty"`
+	Comando    string   `json:"comando,omitempty"`
+	Argumentos string   `json:"argumentos,omitempty"` // só personalizado
+	ChaveEnv   string   `json:"chaveEnv,omitempty"`
+	Chave      string   `json:"chave,omitempty"`
+	Protocolo  string   `json:"protocolo,omitempty"` // só api
+	BaseURL    string   `json:"baseUrl,omitempty"`   // só api
+	Modelos    []string `json:"modelos,omitempty"`   // só api
 }
 
 type ProvedorView struct {
@@ -49,13 +52,13 @@ type ProvedorReq struct {
 }
 
 type SalvarIAReq struct {
-	Padrao     string       `json:"padrao"`
+	Padrao     string        `json:"padrao"`
 	Provedores []ProvedorReq `json:"provedores"`
 }
 
 var (
-	iaMu           sync.Mutex
-	tiposProvedor  = map[string]bool{"agy": true, "claude": true, "codex": true, "personalizado": true}
+	iaMu             sync.Mutex
+	tiposProvedor    = map[string]bool{"agy": true, "claude": true, "codex": true, "personalizado": true, "api": true}
 	configIAOverride string // testes
 )
 
@@ -129,18 +132,25 @@ func salvarIA(req SalvarIAReq) (ConfigIA, error) {
 		if p.Nome == "" {
 			p.Nome = p.ID
 		}
-		if p.Tipo == "personalizado" {
+		if p.Chave == "" && !p.RemoverChave {
+			if a, ok := antigos[p.ID]; ok {
+				p.Chave = a.Chave
+			}
+		}
+		switch p.Tipo {
+		case "personalizado":
 			if p.Comando == "" {
 				return ConfigIA{}, fmt.Errorf("%s: informe o comando do CLI", p.Nome)
 			}
 			if _, err := dividirArgumentos(p.Argumentos); err != nil {
 				return ConfigIA{}, fmt.Errorf("%s: %v", p.Nome, err)
 			}
-		}
-		if p.Chave == "" && !p.RemoverChave {
-			if a, ok := antigos[p.ID]; ok {
-				p.Chave = a.Chave
+		case "api":
+			if err := normalizarProvedorAPI(&p.ProvedorIA); err != nil {
+				return ConfigIA{}, err
 			}
+		default:
+			p.Protocolo, p.BaseURL, p.Modelos = "", "", nil
 		}
 		novo.Provedores = append(novo.Provedores, p.ProvedorIA)
 	}
@@ -189,12 +199,17 @@ func comandoDoProvedor(p ProvedorIA) (string, error) {
 			return path, nil
 		}
 		return "", errors.New("codex não encontrado (instale o Codex CLI)")
+	case "api":
+		return "", errors.New("API personalizada não usa CLI; configure protocolo, Base URL, chave e modelos")
 	default:
 		return "", errors.New("informe o comando do CLI")
 	}
 }
 
 func provedorDisponivel(p ProvedorIA) bool {
+	if p.Tipo == "api" {
+		return validarProvedorAPI(p) == nil
+	}
 	_, err := comandoDoProvedor(p)
 	return err == nil
 }

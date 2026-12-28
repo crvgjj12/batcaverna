@@ -14,10 +14,24 @@ import (
 const repoSkill = "https://github.com/crvgjj12/hq-traducao-ptbr"
 
 func pythonPath() string {
+	var candidatos []string
+	if p := strings.TrimSpace(os.Getenv("BATCAVE_PYTHON")); p != "" {
+		candidatos = append(candidatos, p)
+	}
 	for _, c := range []string{"python", "python3", "py"} {
 		if p, err := exec.LookPath(c); err == nil {
-			return p
+			candidatos = append(candidatos, p)
 		}
+	}
+	// Prefere um interpretador que já tenha as bibliotecas da skill (cv2 + pymupdf).
+	// shortcut: só testa os candidatos do PATH; para apontar outro use BATCAVE_PYTHON.
+	for _, c := range candidatos {
+		if exec.Command(c, "-c", "import cv2, fitz").Run() == nil {
+			return c
+		}
+	}
+	if len(candidatos) > 0 {
+		return candidatos[0]
 	}
 	return "python"
 }
@@ -73,6 +87,9 @@ func executarTraducao(j *Job, pdfPath, provedorID string) (string, error) {
 	os.Remove(saida)
 	py := pythonPath()
 
+	if prov.Tipo == "api" {
+		return executarTraducaoAPI(j, prov, pdfPath, trabalho, saida, skillDir)
+	}
 	prompt := fmt.Sprintf(`Você é um agente tradutor de HQs. Siga RIGOROSAMENTE a skill em %s (leia SKILL.md e as referências em references/; use os scripts em scripts/).
 
 Tarefa: traduzir a HQ em PDF "%s" para português brasileiro e gerar o PDF final em "%s" (resolução nativa, sem margens brancas, texto PT-BR renderizado nos balões).

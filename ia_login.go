@@ -28,6 +28,12 @@ func rodarStatus(bin string, args ...string) (string, bool) {
 }
 
 func statusLogin(p ProvedorIA) LoginInfo {
+	if p.Tipo == "api" {
+		if err := validarProvedorAPI(p); err != nil {
+			return LoginInfo{Conectado: false, Texto: "API incompleta: " + err.Error() + "."}
+		}
+		return LoginInfo{Conectado: true, Texto: fmt.Sprintf("Pronta: %s em %s (modelo %s).", protocolosAPI[p.Protocolo], p.BaseURL, p.Modelo)}
+	}
 	if p.Chave != "" {
 		return LoginInfo{Conectado: true, Texto: "Chave de API salva neste computador (cobrança por uso)."}
 	}
@@ -193,7 +199,7 @@ func comandoLogin(p ProvedorIA) (bin string, args []string, rotulo string, err e
 	case "agy":
 		args, rotulo = []string{"login"}, "Entrar com Google"
 	default:
-		return "", nil, "", errors.New("login pelo plano só existe para agy, Claude e Codex; para CLI personalizado use uma chave de API")
+		return "", nil, "", errors.New("login pelo plano só existe para agy, Claude e Codex; para CLI personalizado ou API use uma chave de API")
 	}
 	bin, err = comandoDoProvedor(p)
 	if err != nil {

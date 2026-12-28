@@ -35,6 +35,12 @@ Isso é o mesmo padrão usado por t3code, OpenCode, OpenBot e DeepSeek Harness: 
 
 Para chaves de API, a configuração fica em `%APPDATA%\batcave\ia.json` (somente neste computador). Para CLIs personalizados, informe comando e argumentos com os marcadores `{prompt}`, `{trabalho}`, `{skill}`, `{hqs}` e `{modelo}`.
 
+### API compatível (estilo DeepSeek Harness)
+
+O botão **Adicionar API compatível** (ou o campo **Tipo** dos provedores existentes) cria um provedor HTTP com Provider ID, nome de exibição, protocolo (**OpenAI Chat Completions**, **OpenAI Responses**, **Anthropic Messages** ou **Gemini API**), Base URL, chave e lista de modelos (com **Buscar modelos disponíveis** e **Adicionar modelo**). A chave fica só no `ia.json` local e nunca volta para o navegador.
+
+Nesse tipo, a tradução não usa CLI de agente: o Batcaverna extrai as páginas com a skill `hq-traducao-ptbr`, envia cada página original + grade de coordenadas ao modelo de visão, monta o `hq.json` e renderiza o PDF `[PT-BR]` com `render_hq.py`. A qualidade das coordenadas depende do modelo escolhido (use um modelo com visão).
+
 ## Preciso do cookie logado do batcave.biz?
 
 **Não.** O app não lê o cookie nem o perfil do seu navegador pessoal e não pede login no batcave.biz. Cada sessão abre um Chrome real com perfil temporário (`%TEMP%\batcave_chrome_*`), resolve o desafio anti-bot do próprio site e apaga o perfil ao encerrar. Por isso não é preciso colar cookie, senha ou token do site nas configurações.

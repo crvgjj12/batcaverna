@@ -2154,6 +2154,73 @@ img.falhou {
   font-size: 15px;
   color: var(--tinta-2);
 }
+.api-modelos {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.api-modelos__cabeca {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+.api-modelos__titulo {
+  margin-right: auto;
+  font-weight: 700;
+}
+.api-modelos__lista {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.api-modelos__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.api-modelos__item input[type="text"] {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.api-modelos__opcoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  max-height: 260px;
+  padding: 10px 12px;
+  overflow: auto;
+  border: 1px solid var(--linha);
+  border-radius: var(--raio);
+  background: var(--campo);
+}
+.api-modelos__sub {
+  flex-basis: 100%;
+  margin: 0 0 2px;
+  font-size: 14px;
+  color: var(--tinta-2);
+}
+.api-modelos__opcao {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.api-modelos__erro {
+  margin: 0;
+  font-size: 14px;
+  color: var(--erro);
+}
+.api-modelos__vazio {
+  margin: 0;
+  font-size: 15px;
+  color: var(--tinta-2);
+}
 .ia__rodape {
   display: flex;
   flex-wrap: wrap;
