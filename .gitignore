@@ -1,0 +1,14 @@
+# executáveis gerados
+*.exe
+
+# dependências e artefatos de desenvolvimento
+web/node_modules/
+
+# dados de execução local (traduções em andamento, skill baixada, configs)
+work/
+skills/
+.env
+
+# sistema / editores
+.DS_Store
+Thumbs.db
