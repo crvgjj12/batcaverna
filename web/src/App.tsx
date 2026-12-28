@@ -103,6 +103,9 @@ type ProvedorIA = {
   chaveLocal?: string;
 };
 type IAView = { padrao: string; provedores: ProvedorIA[] };
+type ResultadoTesteIA = { respondeu: boolean; correto: boolean; resposta?: string; erro?: string; duracaoMs: number };
+type TesteIA = { carregando?: boolean; resultado?: ResultadoTesteIA; erro?: string };
+const PERGUNTA_TESTE_IA = "Qual é o nome do Vilão em Vingadores: Ultimato?";
 const STATUS_TXT: Record<string, string> = {
   baixando: "Baixando",
   rodando: "Baixando",
@@ -864,6 +867,156 @@ function assinaturaIA(padrao: string, provedores: ProvedorIA[]): string {
 }
 const chaveDoProvedor = (p: ProvedorIA) => p.chaveLocal || p.id;
 const comChaveLocal = (p: ProvedorIA, i: number): ProvedorIA => ({ ...p, chaveLocal: `${p.id || "p"}#${i}` });
+function AjudaProvedor({ tipo }: { tipo: string }) {
+  if (tipo === "api") {
+    return (
+      <>
+        <ol>
+          <li>
+            <strong>Provider ID:</strong> identificador curto em minúsculas, começando por letra (ex.: <code>acme-gateway</code>). Ele não pode repetir outro provedor.
+          </li>
+          <li>
+            <strong>Protocolo:</strong> escolha o formato que o gateway fala — <code>OpenAI Chat Completions</code>, <code>OpenAI Responses</code>,{" "}
+            <code>Anthropic Messages</code> ou <code>Gemini API</code>. O Batcaverna completa o caminho final da chamada a partir da Base URL (
+            <code>/chat/completions</code>, <code>/responses</code>, <code>/v1/messages</code> ou{" "}
+            <code>/models/&lt;modelo&gt;:generateContent</code>).
+          </li>
+          <li>
+            <strong>Base URL:</strong> endereço HTTP(S) do gateway sem o caminho final. Em OpenAI costuma terminar em <code>/v1</code> (ex.:{" "}
+            <code>https://api.openai.com/v1</code>); em Anthropic pode ser só o domínio; em Gemini use a base do Google ou do proxy (ex.:{" "}
+            <code>https://generativelanguage.googleapis.com/v1beta</code>).
+          </li>
+          <li>
+            <strong>Chave de API:</strong> opcional em gateways locais/sem autenticação e obrigatória no Gemini API. A chave fica salva apenas neste
+            computador e não volta para a tela; digite outra para trocar ou use “Remover chave”.
+          </li>
+          <li>
+            <strong>Modelos:</strong> clique em “Buscar modelos disponíveis” para listar o que a API oferece, marque os que quer usar ou adicione o id
+            manualmente. A bolinha escolhe o modelo padrão da tradução.
+          </li>
+          <li>
+            Use um modelo que aceite <strong>imagens</strong>: na tradução o Batcaverna envia cada página e espera de volta o texto traduzido e as
+            coordenadas dos balões. O botão “Testar resposta” usa a mesma URL, chave e modelo, mas envia apenas texto.
+          </li>
+        </ol>
+        <p>
+          Erro 401/403 normalmente é chave ou protocolo errado. Se a busca de modelos funcionar mas a tradução reclamar, troque para um modelo com visão
+          e confira se a Base URL não tem o caminho final duplicado.
+        </p>
+      </>
+    );
+  }
+  if (tipo === "agy") {
+    return (
+      <>
+        <ol>
+          <li>
+            <strong>Instale o CLI agy</strong> e deixe-o no PATH ou em <code>%LOCALAPPDATA%\agy\bin\agy.exe</code>. O status “instalado” aparece quando
+            o Batcaverna encontra o executável.
+          </li>
+          <li>
+            <strong>Login:</strong> com o agy instalado, clique em “Entrar com Google” e conclua o login da sua assinatura Google AI Pro na janela que
+            abrir. O token fica guardado pelo próprio agy; “Verificar login” atualiza o status.
+          </li>
+          <li>
+            <strong>Alternativa por chave:</strong> preencha “Chave de API” e “Variável da chave” com <code>GEMINI_API_KEY</code> (ou{" "}
+            <code>GOOGLE_API_KEY</code>) para o Batcaverna injetar a chave no processo do agy. Sem a variável, a chave salva não é usada pelo CLI.
+          </li>
+          <li>
+            <strong>Modelo:</strong> opcional. Vazio usa o padrão do agy; preenchido, o valor vai no argumento <code>--model</code>.
+          </li>
+          <li>
+            <strong>Tradução:</strong> o agy roda em modo headless com permissões liberadas para trabalhar na pasta temporária da HQ e ler a skill{" "}
+            <code>hq-traducao-ptbr</code>.
+          </li>
+        </ol>
+        <p>Depois de salvar, use “Testar resposta” para confirmar que o login/CLI está respondendo antes de traduzir.</p>
+      </>
+    );
+  }
+  if (tipo === "claude") {
+    return (
+      <>
+        <ol>
+          <li>
+            <strong>Instale o Claude Code</strong> e deixe o comando <code>claude</code> disponível no PATH. O cartão mostra “instalado” quando o CLI é
+            encontrado.
+          </li>
+          <li>
+            <strong>Login:</strong> clique em “Entrar com Claude” e autentique com a assinatura Claude Pro/Max na janela do navegador. O token fica no
+            seu computador; “Verificar login” relê o status.
+          </li>
+          <li>
+            <strong>Alternativa por chave:</strong> você pode usar <code>ANTHROPIC_API_KEY</code> já definida no ambiente (cobrança por uso) ou salvar
+            uma chave no cartão e preencher “Variável da chave” com <code>ANTHROPIC_API_KEY</code> — o Batcaverna passa a chave ao processo do CLI.
+          </li>
+          <li>
+            <strong>Modelo:</strong> opcional. Vazio usa o padrão do Claude Code; preenchido, vai no argumento <code>--model</code>.
+          </li>
+          <li>
+            <strong>Tradução:</strong> o CLI roda com <code>-p</code> (modo não interativo), permissões liberadas e acesso à pasta de trabalho, à
+            skill e à pasta de HQs.
+          </li>
+        </ol>
+        <p>Salve a configuração e clique em “Testar resposta” para confirmar o login ou a chave.</p>
+      </>
+    );
+  }
+  if (tipo === "codex") {
+    return (
+      <>
+        <ol>
+          <li>
+            <strong>Instale o OpenAI Codex CLI</strong> e deixe o comando <code>codex</code> no PATH. O status “instalado” confirma que o executável
+            foi encontrado.
+          </li>
+          <li>
+            <strong>Login:</strong> clique em “Entrar com OpenAI” e conclua o login da assinatura ChatGPT Plus/Pro na janela aberta. “Verificar
+            login” atualiza o status.
+          </li>
+          <li>
+            <strong>Alternativa por chave:</strong> defina <code>OPENAI_API_KEY</code> no ambiente ou salve a chave no cartão; este provedor já vem
+            com “Variável da chave” preenchida com <code>OPENAI_API_KEY</code>, então a chave salva é injetada no CLI.
+          </li>
+          <li>
+            <strong>Modelo:</strong> opcional. Vazio usa o padrão do Codex; preenchido, vai no argumento <code>-m</code>.
+          </li>
+          <li>
+            <strong>Tradução:</strong> o Batcaverna executa <code>codex exec</code> sem sandbox e sem checagem de repositório Git, apontando a pasta de
+            trabalho temporária com <code>-C</code>.
+          </li>
+        </ol>
+        <p>Salve e use “Testar resposta” para confirmar que o Codex está autenticado e respondendo.</p>
+      </>
+    );
+  }
+  return (
+    <>
+      <ol>
+        <li>
+          <strong>Comando:</strong> informe o executável do seu CLI (nome no PATH ou caminho completo, ex.:{" "}
+          <code>C:\caminho\do\cli.exe</code>). Ele precisa aceitar um prompt e terminar sozinho, sem abrir um chat interativo.
+        </li>
+        <li>
+          <strong>Argumentos:</strong> monte a linha de chamada com os placeholders <code>{"{prompt}"}</code>, <code>{"{trabalho}"}</code>,{" "}
+          <code>{"{skill}"}</code>, <code>{"{hqs}"}</code> e <code>{"{modelo}"}</code> (ex.:{" "}
+          <code>run --dir {"{trabalho}"} --model {"{modelo}"} --prompt {"{prompt}"}</code>). Se não usar <code>{"{prompt}"}</code>, o prompt é
+          acrescentado no fim. Com “Modelo” vazio, pares <code>--model {"{modelo}"}</code> são removidos.
+        </li>
+        <li>
+          <strong>Chave opcional:</strong> salve a chave e informe a variável em “Variável da chave” (ex.: <code>MINHA_CHAVE</code>) para ela ser
+          passada ao processo do CLI; sem a chave salva, o CLI usa o ambiente ou o próprio login.
+        </li>
+        <li>
+          <strong>O que o CLI precisa fazer:</strong> na tradução, ele recebe a pasta de trabalho, a skill e a pasta de HQs nos placeholders, pode
+          ler/editar arquivos e rodar Python para montar o PDF <code>[PT-BR]</code>. No teste, roda em uma pasta temporária vazia e só precisa
+          responder à pergunta.
+        </li>
+      </ol>
+      <p>Se o comando tiver espaços no caminho, salve-o entre aspas no campo “Comando” ou use um nome curto no PATH.</p>
+    </>
+  );
+}
 function VistaIA({
   ia,
   erroConexao,
@@ -879,6 +1032,7 @@ function VistaIA({
 }) {
   const [provedores, setProvedores] = useState<ProvedorIA[]>(() => (ia?.provedores ?? []).map((p, i) => ({ ...comChaveLocal(p, i), chave: "", removerChave: false })));
   const [buscaModelos, setBuscaModelos] = useState<Record<string, { carregando?: boolean; opcoes?: string[]; erro?: string }>>({});
+  const [testes, setTestes] = useState<Record<string, TesteIA>>({});
   const [padrao, setPadrao] = useState(ia?.padrao ?? "");
   const [salvando, setSalvando] = useState(false);
   const [status, setStatus] = useState<{ tipo: "ok" | "erro"; texto: string } | null>(null);
@@ -950,6 +1104,9 @@ function VistaIA({
   );
   const atual = useMemo(() => assinaturaIA(padrao, provedores), [padrao, provedores]);
   const sujo = !!ia && base !== atual;
+  useEffect(() => {
+    setTestes({});
+  }, [atual]);
   useEffect(() => {
     aoMudarSujo(sujo);
   }, [sujo]);
@@ -1078,6 +1235,33 @@ function VistaIA({
       setBuscaModelos((m) => ({ ...m, [chave]: { erro: (err as Error).message } }));
     }
   }
+  async function testarResposta(p: ProvedorIA) {
+    const chave = chaveDoProvedor(p);
+    setTestes((m) => ({ ...m, [chave]: { carregando: true } }));
+    try {
+      const resultado = await getJSON<ResultadoTesteIA>("/api/ia/teste", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: p.id,
+          nome: p.nome || "",
+          tipo: p.tipo,
+          modelo: p.modelo || "",
+          comando: p.comando || "",
+          argumentos: p.argumentos || "",
+          chaveEnv: p.chaveEnv || "",
+          chave: p.chave || "",
+          removerChave: !!p.removerChave,
+          protocolo: p.protocolo || "",
+          baseUrl: p.baseUrl || "",
+          modelos: p.modelos ?? [],
+        }),
+      });
+      setTestes((m) => ({ ...m, [chave]: { resultado } }));
+    } catch (err) {
+      setTestes((m) => ({ ...m, [chave]: { erro: (err as Error).message } }));
+    }
+  }
   async function salvar() {
     if (salvando || !ia) return;
     setSalvando(true);
@@ -1165,6 +1349,7 @@ function VistaIA({
               const podeEntrar = !personalizado && !!p.disponivel;
               const rotuloLogin = p.tipo === "claude" ? "Entrar com Claude" : p.tipo === "codex" ? "Entrar com OpenAI" : "Entrar com Google";
               const busca = buscaModelos[chave] ?? {};
+              const teste = testes[chave] ?? {};
               const protocolo = PROTOCOLOS_API.find((x) => x.valor === p.protocolo) ?? PROTOCOLOS_API[0];
               const modelos = p.modelos ?? [];
               const modeloPadrao = p.modelo || modelos.find((m) => m.trim() !== "") || "";
@@ -1431,6 +1616,49 @@ function VistaIA({
                       </p>
                     </>
                   )}
+                  <div className="provedor__acoes">
+                    <button
+                      type="button"
+                      className="btn btn--sec btn--mini"
+                      onClick={() => testarResposta(p)}
+                      disabled={!!teste.carregando}
+                      title={`Pergunta: ${PERGUNTA_TESTE_IA} (resposta esperada: Thanos)`}
+                    >
+                      {teste.carregando ? "Testando..." : "Testar resposta"}
+                    </button>
+                    {teste.carregando && (
+                      <p className="provedor__teste" role="status">
+                        Aguardando resposta da IA...
+                      </p>
+                    )}
+                    {!teste.carregando && teste.erro && (
+                      <p className="provedor__teste provedor__teste--erro" role="alert">
+                        Não respondeu: {teste.erro}
+                      </p>
+                    )}
+                    {!teste.carregando && teste.resultado?.erro && (
+                      <p className="provedor__teste provedor__teste--erro" role="alert">
+                        Não respondeu: {teste.resultado.erro}
+                      </p>
+                    )}
+                    {!teste.carregando && teste.resultado && !teste.resultado.erro && (
+                      <p className={`provedor__teste ${teste.resultado.correto ? "provedor__teste--ok" : "provedor__teste--erro"}`} role="status">
+                        {teste.resultado.correto ? "Respondeu corretamente" : "Respondeu, mas não citou “Thanos”"} em{" "}
+                        {(teste.resultado.duracaoMs / 1000).toFixed(1)}s
+                        {teste.resultado.resposta ? `: “${teste.resultado.resposta}”` : ""}
+                      </p>
+                    )}
+                  </div>
+                  <details className="provedor__ajuda">
+                    <summary>Como configurar: {TIPO_TXT[p.tipo] || p.tipo}</summary>
+                    <div className="provedor__ajuda-corpo">
+                      <AjudaProvedor tipo={p.tipo} />
+                      <p>
+                        O botão “Testar resposta” pergunta “{PERGUNTA_TESTE_IA}” e considera correto quando a resposta cita “Thanos”. O teste não salva
+                        configuração nem traduz páginas.
+                      </p>
+                    </div>
+                  </details>
                 </li>
               );
             })}

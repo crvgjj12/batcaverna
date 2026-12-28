@@ -41,6 +41,12 @@ O botão **Adicionar API compatível** (ou o campo **Tipo** dos provedores exist
 
 Nesse tipo, a tradução não usa CLI de agente: o Batcaverna extrai as páginas com a skill `hq-traducao-ptbr`, envia cada página original + grade de coordenadas ao modelo de visão, monta o `hq.json` e renderiza o PDF `[PT-BR]` com `render_hq.py`. A qualidade das coordenadas depende do modelo escolhido (use um modelo com visão).
 
+### Testar resposta e ajuda de configuração
+
+Cada provedor da aba **IA** tem o botão **Testar resposta**, que pergunta `Qual é o nome do Vilão em Vingadores: Ultimato?` e considera correto quando a resposta cita `Thanos`. O teste usa os campos atuais do cartão (inclusive edições ainda não salvas) e, se o campo de chave estiver vazio, usa a chave já salva. Ele não salva configuração nem traduz páginas: em CLIs roda em uma pasta temporária, e em APIs envia apenas texto (o modelo escolhido precisa responder; para traduzir ele também precisa aceitar imagens). O limite é de 90 segundos por teste.
+
+Cada cartão também traz **Como configurar**, com o passo a passo específico do tipo (login/CLI do agy, Claude Code, Codex CLI, CLI personalizado com placeholders ou API compatível com protocolo/Base URL/modelos).
+
 ## Preciso do cookie logado do batcave.biz?
 
 **Não.** O app não lê o cookie nem o perfil do seu navegador pessoal e não pede login no batcave.biz. Cada sessão abre um Chrome real com perfil temporário (`%TEMP%\batcave_chrome_*`), resolve o desafio anti-bot do próprio site e apaga o perfil ao encerrar. Por isso não é preciso colar cookie, senha ou token do site nas configurações.

@@ -625,6 +625,34 @@ func handleModelosIA(w http.ResponseWriter, r *http.Request) {
 	escreverJSON(w, http.StatusOK, map[string]any{"modelos": modelos})
 }
 
+// handleTesteIA testa o provedor com uma pergunta simples. Usa a chave enviada
+// ou a já salva para o id (sem devolvê-la ao navegador).
+func handleTesteIA(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
+	var req ProvedorReq
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		escreverErro(w, http.StatusBadRequest, errors.New("pedido inválido"))
+		return
+	}
+	p := req.ProvedorIA
+	p.ID = strings.TrimSpace(p.ID)
+	p.Nome = strings.TrimSpace(p.Nome)
+	p.Tipo = strings.TrimSpace(p.Tipo)
+	p.Modelo = strings.TrimSpace(p.Modelo)
+	p.Comando = strings.TrimSpace(p.Comando)
+	p.Argumentos = strings.TrimSpace(p.Argumentos)
+	p.ChaveEnv = strings.TrimSpace(p.ChaveEnv)
+	p.Chave = strings.TrimSpace(p.Chave)
+	p.Protocolo = strings.TrimSpace(p.Protocolo)
+	p.BaseURL = strings.TrimSpace(p.BaseURL)
+	if p.Chave == "" && !req.RemoverChave && p.ID != "" {
+		if salvo, err := resolverProvedor(p.ID); err == nil {
+			p.Chave = salvo.Chave
+		}
+	}
+	escreverJSON(w, http.StatusOK, testarProvedorIA(r.Context(), p))
+}
+
 var arquivosEstaticos http.Handler
 
 func servirEstatico(w http.ResponseWriter, r *http.Request) {
@@ -702,6 +730,7 @@ func main() {
 	mux.HandleFunc("PUT /api/ia", handleSalvarIA)
 	mux.HandleFunc("POST /api/ia/login", handleLoginIA)
 	mux.HandleFunc("POST /api/ia/modelos", handleModelosIA)
+	mux.HandleFunc("POST /api/ia/teste", handleTesteIA)
 	mux.HandleFunc("GET /api/estado", handleEstado)
 	mux.HandleFunc("GET /api/biblioteca", handleBiblioteca)
 	mux.HandleFunc("GET /api/biblioteca/meta", handleBibliotecaMeta)

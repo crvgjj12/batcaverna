@@ -2154,6 +2154,59 @@ img.falhou {
   font-size: 15px;
   color: var(--tinta-2);
 }
+.provedor__acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.provedor__teste {
+  flex: 1 1 260px;
+  min-width: 0;
+  margin: 0;
+  font-size: 14px;
+  color: var(--tinta-2);
+  overflow-wrap: anywhere;
+}
+.provedor__teste--ok {
+  color: var(--ok);
+}
+.provedor__teste--erro {
+  color: var(--erro);
+}
+.provedor__ajuda {
+  border-top: 1px solid var(--linha);
+  padding-top: 8px;
+  font-size: 14px;
+  color: var(--tinta-2);
+}
+.provedor__ajuda summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--tinta);
+  cursor: pointer;
+}
+.provedor__ajuda-corpo {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.provedor__ajuda-corpo ol {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding-left: 20px;
+}
+.provedor__ajuda-corpo p {
+  margin: 0;
+}
+.provedor__ajuda-corpo code {
+  overflow-wrap: anywhere;
+}
 .api-modelos {
   display: flex;
   flex-direction: column;
