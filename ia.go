@@ -78,7 +78,6 @@ func configIADefault() ConfigIA {
 			{ID: "google-ai-pro", Nome: "Google AI Pro (agy)", Tipo: "agy"},
 			{ID: "claude-code", Nome: "Claude Code (login Pro/Max)", Tipo: "claude"},
 			{ID: "codex-cli", Nome: "OpenAI Codex CLI", Tipo: "codex", ChaveEnv: "OPENAI_API_KEY"},
-			{ID: "personalizado", Nome: "Outro CLI / assinatura", Tipo: "personalizado"},
 		},
 	}
 }

@@ -872,7 +872,6 @@ function VistaIA({
     setProvedores(ia.provedores.map((p) => ({ ...p, chave: "", removerChave: false })));
     setPadrao(ia.padrao);
     setLogins(Object.fromEntries(ia.provedores.map((p) => [p.id, p.login ?? { conectado: false, texto: "" }])));
-    setStatus(null);
   }, [ia]);
   // Enquanto uma janela de login está aberta, consulta /api/ia a cada 3s e para quando conectar.
   useEffect(() => {

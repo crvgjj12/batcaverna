@@ -107,13 +107,43 @@ func contem(xs []string, alvo string) bool {
 	return false
 }
 
+func TestSalvarIAConfigPadrao(t *testing.T) {
+	antigo := configIAOverride
+	configIAOverride = filepath.Join(t.TempDir(), "ia.json")
+	defer func() { configIAOverride = antigo }()
+	ini := configIA()
+	if len(ini.Provedores) != 3 {
+		t.Fatalf("config inicial deveria ter 3 provedores, tem %d: %+v", len(ini.Provedores), ini)
+	}
+	provedores := make([]ProvedorReq, 0, len(ini.Provedores))
+	for _, p := range ini.Provedores {
+		req := ProvedorReq{ProvedorIA: p}
+		if p.ID == "claude-code" {
+			req.Modelo = "sonnet"
+		}
+		provedores = append(provedores, req)
+	}
+	salvo, err := salvarIA(SalvarIAReq{Padrao: ini.Padrao, Provedores: provedores})
+	if err != nil {
+		t.Fatalf("salvar config padrão com alteração falhou: %v", err)
+	}
+	if _, err := os.Stat(configIAOverride); err != nil {
+		t.Fatalf("config não foi gravada: %v", err)
+	}
+	for _, p := range salvo.Provedores {
+		if p.ID == "claude-code" && p.Modelo != "sonnet" {
+			t.Errorf("modelo não salvo: %+v", p)
+		}
+	}
+}
+
 func TestSalvarIAPersisteChave(t *testing.T) {
 	antigo := configIAOverride
 	configIAOverride = filepath.Join(t.TempDir(), "sub", "ia.json")
 	defer func() { configIAOverride = antigo }()
 
 	ini := configIA()
-	if len(ini.Provedores) != 4 || ini.Padrao != "google-ai-pro" {
+	if len(ini.Provedores) != 3 || ini.Padrao != "google-ai-pro" {
 		t.Fatalf("config inicial inesperada: %+v", ini)
 	}
 
